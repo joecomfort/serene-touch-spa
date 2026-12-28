@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1F4D45">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>A gift for you</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='24' fill='%231F4D45'/><g fill='none' stroke='%238FD0BF' stroke-width='6'><circle cx='50' cy='50' r='12' fill='%238FD0BF'/><circle cx='50' cy='50' r='24'/><circle cx='50' cy='50' r='36'/></g></svg>">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Tenor+Sans&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../app.css">
+<style>
+body{background:var(--deep);min-height:100dvh}
+.page{color:#fff;text-align:center;padding-top:34px}
+.page .small{color:#DCEDE7}
+.card{position:relative;overflow:hidden;isolation:isolate;margin:26px auto 0;max-width:430px;background:#fff;color:var(--ink);border-radius:22px;padding:46px 22px 26px}
+.card svg{position:absolute;left:50%;top:50%;width:620px;transform:translate(-50%,-50%);fill:none;stroke:var(--water);stroke-width:1.2;opacity:.55;z-index:-1}
+.card strong{display:block;font:400 clamp(44px,14vw,64px)/1 var(--head);margin:12px 0 10px}
+.card q{display:block;font:400 21px/1.35 var(--head);margin:0 auto 18px;max-width:24ch;quotes:none}
+.code{display:inline-block;margin-top:20px;padding:11px 16px;border:1.5px dashed var(--edge);border-radius:12px;background:#fff;font-weight:700;letter-spacing:.06em;font-variant-numeric:tabular-nums}
+.gone strong{text-decoration:line-through;opacity:.5}
+.page .main{background:var(--water);border-color:var(--water);color:var(--ink)}.page .other{background:none;border-color:#fff;color:#fff}
+.how{max-width:430px;margin:26px auto 0;text-align:left;display:grid;gap:8px;counter-reset:n}.how li{display:flex;gap:11px;align-items:baseline;counter-increment:n}.how li::before{content:counter(n);font:400 18px/1 var(--head);color:var(--water);width:12px;flex:none}
+.buttons{max-width:430px;margin:18px auto 0}:focus-visible{outline-color:#fff}
+</style>
+</head>
+<body>
+<main id="view" class="wrap page"><p>Opening your gift…</p></main>
+<div id="note" role="status" hidden></div>
+<script src="../app.js"></script>
+<script>
+const page = (...kids) => { $('view').replaceChildren(...kids.flat(9).filter(Boolean)); $('view').querySelector('h1')?.focus({ preventScroll: true }); };
+const rings = () => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 520 520'); s.setAttribute('aria-hidden', 'true'); [70, 115, 160, 205, 250].forEach(r => { const c = document.createElementNS(s.namespaceURI, 'circle'); c.setAttribute('cx', 260); c.setAttribute('cy', 260); c.setAttribute('r', r); s.append(c); }); return s; };
+async function start() {
+  const code = (/^#\/([A-Z0-9-]{8,24})$/i.exec(location.hash) || [])[1];
+  if (!code) return page(h('h1', 'This link is not complete'), p('Open the full link you were sent.', 'lead'));
+  try {
+    const v = await ask('voucher', [code]), until = sayDay(v.expires, { day: 'numeric', month: 'long', year: 'numeric' });
+    page(h('h1', v.good ? (v.to ? v.to + ', this is for you' : 'This is for you') : { 'Used up': 'This voucher has been enjoyed', Expired: 'This voucher has ended', Cancelled: 'This voucher was cancelled' }[v.state]), p('A gift from ' + v.from + ', to spend at ' + v.spa, 'small'),
+      el('div', { className: 'card' + (v.good ? '' : ' gone') }, rings(), v.words && el('q', { textContent: v.words }), el('strong', { textContent: naira(v.good ? v.left : v.value) }), p(v.good ? (v.left < v.value ? 'left of ' + naira(v.value) + '. ' : '') + 'Use it before ' + until : v.state === 'Expired' ? 'It ended on ' + until + '. Message us, we may be able to help.' : 'It can no longer be used.'), v.good && el('span', { className: 'code', textContent: v.code })),
+      v.good && el('ol', { className: 'how' }, ['Choose any treatment and a free time.', 'When we ask for a deposit, tap "I have a gift voucher" and type your code.', 'Spend it all at once or bit by bit. Keep this page private: whoever has the code can use it.'].map(t => el('li', { textContent: t }))),
+      el('div', { className: 'buttons' }, v.good && link('Choose my treatment', '../'), v.good && button('Copy my code', () => copy(v.code, 'Code copied.'), 'other'), v.whatsapp && link('Message the spa', wa(v.whatsapp, 'Hello, about my gift voucher.'), 'other')));
+  } catch (e) { page(h('h1', 'We could not open this voucher'), p(e.message, 'lead'), button('Try again', start)); }
+}
+addEventListener('hashchange', start); start();
+</script>
+</body>
+</html>
