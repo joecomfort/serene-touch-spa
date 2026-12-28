@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1F4D45">
+<meta name="description" content="See every treatment and price at Serene Touch Spa, pick a free time, and book for yourself or together.">
+<title>Serene Touch Spa: book a visit</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='24' fill='%231F4D45'/><g fill='none' stroke='%238FD0BF' stroke-width='6'><circle cx='50' cy='50' r='12' fill='%238FD0BF'/><circle cx='50' cy='50' r='24'/><circle cx='50' cy='50' r='36'/></g></svg>">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Tenor+Sans&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="app.css">
+<style>
+.hero{position:relative;overflow:hidden;background:var(--deep);color:#fff;padding:30px 0 38px}
+.hero .wrap{position:relative}
+.hero .rings{position:absolute;right:-290px;bottom:-300px;width:560px;fill:none;stroke:var(--water);stroke-width:1.5;opacity:.3}
+.hero .lead{color:#DCEDE7}
+.hero ol{display:grid;gap:7px;margin-top:20px;font-size:15px;counter-reset:n}
+.hero li{display:flex;gap:11px;align-items:baseline;counter-increment:n}
+.hero li::before{content:counter(n);font:400 18px/1 var(--head);color:var(--water);width:12px;flex:none}
+.treat{display:grid;grid-template-columns:46px 1fr auto;gap:0 14px;align-items:center;width:100%;padding:13px 0;border:0;background:none;text-align:left}
+.treat strong{display:block;font:400 19px/1.25 var(--head)}
+.treat b{font-size:17px;font-variant-numeric:tabular-nums}
+.treat div span{color:var(--soft);font-size:15px}
+.treat:hover strong{text-decoration:underline;text-underline-offset:4px}
+.shot{width:100%;max-height:320px;object-fit:cover;border-radius:14px;margin-top:16px}
+.file{position:relative}.file input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}.file:focus-within{outline:3px solid var(--petal);outline-offset:2px}
+.gift{border-top:1px solid var(--line);margin-top:20px}
+.gift form{padding-bottom:16px}.gift label{margin-top:0}
+.gift input{text-transform:uppercase}
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap"><a class="home" href="#/" id="name">Serene Touch Spa</a><a class="link" href="#/find">My booking</a></div></header>
+<main id="view"><div class="wrap page"><p>Opening the diary…</p></div></main>
+<div id="note" role="status" hidden></div>
+<script src="app.js"></script>
+<script>
+let site = null, timer, seq = 0;
+const remember = { get: k => { try { return JSON.parse(localStorage.getItem('serene_' + k)); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem('serene_' + k, JSON.stringify(v)); } catch (e) { /* private browsing */ } } };
+const show = (...kids) => { clearInterval(timer); $('view').replaceChildren(...kids.filter(Boolean)); scrollTo(0, 0); $('view').querySelector('h1')?.focus({ preventScroll: true }); };
+const page = (...kids) => show(el('div', { className: 'wrap page' }, ...kids));
+const chat = text => site?.whatsapp ? link('Message us on WhatsApp', wa(site.whatsapp, text), 'other') : null;
+const together = n => n === 2 ? 'for one or two' : 'up to ' + n + ' together';
+
+function rings() { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 520 520'); s.setAttribute('class', 'rings'); s.setAttribute('aria-hidden', 'true'); [40, 85, 135, 190, 250].forEach(r => { const c = document.createElementNS(s.namespaceURI, 'circle'); c.setAttribute('cx', 260); c.setAttribute('cy', 260); c.setAttribute('r', r); s.append(c); }); return s; }
+
+function home() {
+  const groups = [...new Set(site.treatments.map(t => t.category))];
+  show(el('div', { className: 'hero' }, el('div', { className: 'wrap' }, rings(), h('h1', 'Book your quiet hour'), p('Come alone or bring someone. Every price is here, and you only see times that are really free.', 'lead'),
+    el('ol', {}, ['Choose a treatment and a time. We hold it for ' + (site.holdMinutes === 60 ? 'one hour' : plural(site.holdMinutes, 'minute')) + '.', 'Transfer the deposit, or use a gift voucher. It comes off your bill.', 'Move or cancel free, up to ' + site.changeHours + ' hours before.'].map(t => el('li', { textContent: t }))))),
+  el('div', { className: 'wrap page' }, groups.map(g => el('section', {}, h('h2', g), el('ul', { className: 'rows' }, site.treatments.filter(t => t.category === g).map(t => el('li', {}, el('button', { type: 'button', className: 'treat', onclick: () => { location.hash = '#/treatment/' + t.id; } }, ripple(t.minutes), el('div', {}, el('strong', { textContent: t.name }), el('span', { textContent: t.minutes + ' minutes' + (t.people > 1 ? ', ' + together(t.people) : '') })), el('b', { textContent: naira(t.price) }))))))),
+    site.questions.length ? el('section', {}, h('h2', 'Questions people ask'), el('div', { className: 'rows' }, site.questions.map(q => el('details', {}, el('summary', { textContent: q.q }), p(q.a))))) : null, chat('Hello, I have a question.')));
+}
+
+function treatmentPage(id) {
+  const t = site.treatments.find(x => x.id === id);
+  if (!t) return page(h('h1', 'That treatment is not on the list'), link('See all treatments', '#/'));
+  const area = el('div', {}, p('Finding free times…', 'lead'));
+  page(link('All treatments', '#/', 'plain'), h('h1', t.name), t.about && p(t.about, 'lead'), t.photo && el('img', { className: 'shot', src: t.photo, alt: t.name, onerror() { this.remove(); } }),
+    sum(['Price', naira(t.price) + (t.people > 1 ? ' each' : '')], ['Time', t.minutes + ' minutes'], ['Deposit to book', naira(t.deposit) + (t.people > 1 ? ' each' : '')]), area);
+  pickTime(t, area);
+}
+
+async function pickTime(t, area) {
+  const mine = ++seq; let data;
+  try { data = await ask('times', [t.id]); } catch (e) { if (mine === seq) area.replaceChildren(tell('bad', '', e.message), button('Try again', () => pickTime(t, area), 'other')); return; }
+  if (mine !== seq) return;
+  if (!data.days.length) return area.replaceChildren(tell('warn', 'Fully booked for now', 'Message us and we will find you a time.'), chat('Hello, I would like to book a visit.') || '');
+  const next = button('Pick a time', null), body = el('section'); let picked = null;
+  next.disabled = true;
+  next.onclick = () => detailsForm(t, picked, area, body);
+  body.append(h('h2', 'Who, and when?'), timePicker(data, x => { picked = x; next.disabled = !x; next.textContent = x ? 'Continue with ' + shortDay(x.day) + ', ' + sayTime(x.minute) : 'Pick a time'; }, t.people), next);
+  area.replaceChildren(body);
+}
+
+function detailsForm(t, x, area, back) {
+  const old = remember.get('me') || {}, n = x.wishes.length, phone = el('input', { value: old.phone || '', type: 'tel', autocomplete: 'tel', required: true }), offers = tick('Send me quiet-hour offers and birthday treats on WhatsApp. I can stop them any time.'), error = errorLine(), go = el('button', { className: 'main', textContent: t.deposit ? 'Hold this time' : 'Book this time' }), bill = el('div');
+  const key = [...crypto.getRandomValues(new Uint8Array(12))].map(b => b.toString(16).padStart(2, '0')).join('');
+  const people = x.wishes.map((wish, i) => {
+    const name = el('input', { value: i ? '' : old.name || '', autocomplete: i ? 'off' : 'name', required: !i, maxLength: 60 });
+    const extras = site.extras.map(e => { const k = tick(e.name); k.row.append(el('b', { textContent: '+ ' + naira(e.price) })); k.box.onchange = add; return { ...e, ...k }; });
+    return { wish, name, extras, box: el('fieldset', { className: 'box' }, el('legend', { textContent: n > 1 ? (i ? (n > 2 ? 'Guest ' + i : 'Your guest') : 'You') : 'Your details' }), field(i ? 'Their name' : 'Your name', name, i ? 'You can leave this empty.' : ''), !i && field('WhatsApp number', phone), extras.length ? [p('Add something extra?', 'part'), extras.map(e => e.row)] : null) };
+  });
+  const chosen = q => q.extras.filter(e => e.box.checked), more = () => people.flatMap(chosen).reduce((s, e) => s + e.price, 0);
+  function add() { bill.replaceChildren(sum([t.name + (n > 1 ? ' × ' + n : ''), naira(t.price * n)], more() > 0 && ['Extras', naira(more())], ['Total', naira(t.price * n + more()), 'all'], t.deposit > 0 && ['Deposit to pay now', naira(t.deposit * n)])); }
+  const again = async () => { site = await ask('site', []); treatmentPage(t.id); };
+  const form = el('form', { onsubmit: async e => {
+    e.preventDefault();
+    const res = await working(go, error, 'Holding your time…', () => ask('placeBooking', [{ key, treatment: t.id, day: x.day, minute: x.minute, people: people.map(q => ({ name: q.name.value, wish: q.wish, extras: chosen(q).map(k => k.id) })), phone: phone.value, price: t.price * n + more(), deposit: t.deposit * n, offers: offers.box.checked }]));
+    if (res?.id) { remember.set('me', { name: people[0].name.value, phone: phone.value }); remember.set('last', { id: res.id, phone: phone.value }); location.hash = '#/booking/' + res.id; }
+    else if (res?.refresh && !form.querySelector('.again')) form.append(button('See the free times again', again, 'other again'));
+  } }, people.map(q => q.box), bill, offers.row, p('We offer professional spa treatments only, and we may end a visit if someone is disrespectful. Please do not write medical details here. Your visit page has a private question for that.', 'small'), error, go, button('Choose another time', () => { area.replaceChildren(back); area.scrollIntoView(); }, 'other'));
+  add();
+  area.replaceChildren(el('section', {}, h('h2', shortDay(x.day) + ', ' + sayTime(x.minute) + (n > 1 ? ', ' + n + ' people' : '')), form));
+  area.scrollIntoView();
+}
+
+function findPage(id = '') {
+  const last = remember.get('last') || {}, no = el('input', { value: id || last.id || '', required: true, autocapitalize: 'characters', placeholder: 'AP-261227-123456' }), phone = el('input', { value: last.phone || '', type: 'tel', autocomplete: 'tel', required: true }), error = errorLine(), go = el('button', { className: 'main', textContent: 'Open my booking' });
+  page(h('h1', 'My booking'), el('form', { onsubmit: async e => { e.preventDefault(); const b = await working(go, error, 'Opening…', () => ask('getBooking', [no.value, phone.value])); if (b?.id) { remember.set('last', { id: b.id, phone: phone.value }); bookingPage(b, phone.value); history.replaceState(null, '', '#/booking/' + b.id); } } }, field('Booking number', no), field('WhatsApp number', phone), error, go));
+}
+
+function bookingPage(b, phone) {
+  const facts = sum(['Treatment', b.treatment + (b.people.length > 1 ? ' × ' + b.people.length : '')], ...b.people.map(q => [b.people.length > 1 ? q.name : 'Therapist', (b.people.length > 1 ? 'with ' : '') + q.staff + (q.extras ? ', plus ' + q.extras : '')]), ['When', shortDay(b.day) + ', ' + sayTime(b.minute)], ['Total', naira(b.price)], b.paid > 0 && ['Paid', naira(b.paid)], b.paid > 0 && ['Left to pay', naira(Math.max(0, b.price - b.paid))], ['Booking number', b.id]);
+  if (['Booked', 'Arrived', 'Done'].includes(b.status)) return page(h('h1', 'You are booked, ' + b.name), p(longDay(b.day) + ' at ' + sayTime(b.minute), 'lead'), facts, b.code && link('Open my visit page', 'visit/#/' + b.code), p('Your visit page has directions and lets you change the time.', 'small'));
+  if (b.status !== 'Hold') return page(h('h1', b.status === 'Cancelled' ? 'This booking was cancelled' : b.status === 'No-show' ? 'We missed you' : 'This hold has ended'), b.status === 'Expired' && p('If you already paid, tap the button below. We will keep your time if it is still free.', 'lead'), facts, b.status === 'Expired' && !b.claimed && claim(b, phone), link('Choose another time', '#/', 'other'), chat('Hello, about my booking ' + b.id));
+  const left = el('strong'), tickTock = () => { const s = Math.max(0, Math.round((b.until - Date.now()) / 1000)); left.textContent = b.claimed ? 'We are checking our bank' : s > 3600 ? 'Held until ' + clock(b.until) : 'Held for ' + Math.floor(s / 60) + ' min ' + String(s % 60).padStart(2, '0') + ' s'; if (!s) open(b.id, phone); };
+  page(h('h1', b.claimed ? 'Thank you, ' + b.name : 'Your time is held, ' + b.name), el('div', { className: 'tell ' + (b.claimed ? 'good' : 'warn'), attrs: { role: 'timer' } }, left, b.claimed ? 'Your time stays yours while we check. We will message you once we see the deposit.' : 'Transfer the deposit before then to keep it.'),
+    !b.claimed && bankBox(b.bank, b.deposit), !b.claimed && p('Put ' + b.id + ' in the transfer note if you can.', 'small'), claim(b, phone), facts, b.claimed && button('Check again', () => open(b.id, phone), 'other'), chat('Hello, about my booking ' + b.id));
+  tickTock(); timer = setInterval(tickTock, 1000);
+}
+function claim(b, phone) {
+  const error = errorLine(), box = el('div'), file = el('input', { type: 'file', accept: 'image/*' }), up = el('label', { className: 'other file' }, b.receipt ? 'Receipt sent. Send another' : 'Send your receipt (optional)', file);
+  file.onchange = async () => { if (!file.files[0]) return; error.textContent = 'Sending…'; try { bookingPage(await ask('claimPaid', [b.id, phone, await shrink(file.files[0])]), phone); } catch (e) { error.textContent = e.message; } };
+  if (!b.claimed) { const go = button('I have paid', async () => { const r = await working(go, error, 'Telling the spa…', () => ask('claimPaid', [b.id, phone])); if (r?.id) bookingPage(r, phone); }); box.append(go); }
+  box.append(up, error);
+  if (!b.claimed) box.append(gift(b, phone));
+  return box;
+}
+function gift(b, phone) {
+  const code = el('input', { required: true, autocapitalize: 'characters', autocomplete: 'off', placeholder: 'SERENE-XXXX-XXXX', maxLength: 24 }), error = errorLine(), go = el('button', { className: 'other', textContent: 'Pay with this voucher' });
+  return el('details', { className: 'gift' }, el('summary', { textContent: 'I have a gift voucher' }), el('form', { onsubmit: async e => { e.preventDefault(); const r = await working(go, error, 'Checking the voucher…', () => ask('useVoucher', [b.id, phone, code.value])); if (r?.id) { bookingPage(r, phone); note('Voucher accepted. Your visit is booked.'); } } }, field('Voucher code', code), p('It pays as much of your bill as it can. Anything left stays on the voucher.', 'small'), error, go));
+}
+async function open(id, phone) { const mine = ++seq; try { const b = await ask('getBooking', [id, phone]); if (mine === seq) bookingPage(b, phone); } catch (e) { if (mine === seq) { findPage(id); note(e.message); } } }
+
+async function route() {
+  clearInterval(timer);
+  if (!site) { try { site = await ask('site', []); } catch (e) { return page(h('h1', 'We could not open the diary'), tell('bad', '', e.message), button('Try again', route)); } $('name').textContent = site.name; }
+  const m = /^#\/(\w+)(?:\/([\w-]+))?/.exec(location.hash) || [], last = remember.get('last'); seq++;
+  if (m[1] === 'treatment') treatmentPage(m[2]);
+  else if (m[1] === 'booking') { if (last?.id === m[2]) { page(p('Opening your booking…')); open(m[2], last.phone); } else findPage(m[2]); }
+  else if (m[1] === 'find') findPage();
+  else home();
+}
+addEventListener('hashchange', route); route();
+</script>
+</body>
+</html>
