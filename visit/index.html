@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1F4D45">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Your visit</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='24' fill='%231F4D45'/><g fill='none' stroke='%238FD0BF' stroke-width='6'><circle cx='50' cy='50' r='12' fill='%238FD0BF'/><circle cx='50' cy='50' r='24'/><circle cx='50' cy='50' r='36'/></g></svg>">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Tenor+Sans&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../app.css">
+<style>.points{list-style:disc;padding-left:22px;margin-top:8px}.points li{margin-top:3px}.points+.small{margin-top:10px}</style>
+</head>
+<body>
+<header class="top"><div class="wrap"><b id="name">Your visit</b></div></header>
+<main id="view"><div class="wrap page"><p>Opening your page…</p></div></main>
+<div id="note" role="status" hidden></div>
+<script src="../app.js"></script>
+<script>
+let code = '', v = null;
+const page = (...kids) => { $('view').replaceChildren(el('div', { className: 'wrap page' }, ...kids)); scrollTo(0, 0); $('view').querySelector('h1')?.focus({ preventScroll: true }); };
+const chat = (label, text) => v?.whatsapp ? link(label, wa(v.whatsapp, text), 'other') : null;
+
+function draw() {
+  $('name').textContent = v.spa;
+  const title = { Booked: v.open ? 'See you ' + (v.day === today() ? 'today' : v.day === today() + 1 ? 'tomorrow' : 'soon') + ', ' + v.name : 'Hello ' + v.name, Arrived: 'Welcome, ' + v.name, Done: 'Thank you, ' + v.name, Cancelled: 'This visit was cancelled', 'No-show': 'We missed you, ' + v.name }[v.status] || 'Hello ' + v.name, many = v.people.length > 1;
+  page(h('h1', title), p(longDay(v.day) + ' at ' + sayTime(v.minute), 'lead'),
+    v.open && !v.healthDone && health(),
+    sum(['Treatment', v.treatment + (many ? ' × ' + v.people.length : '')], ...v.people.map(q => [many ? q.name : 'Therapist', (many ? 'with ' : '') + q.staff + (q.extras ? ', plus ' + q.extras : '')]), ['Time needed', v.minutes + ' minutes'], v.status !== 'Cancelled' && ['Total', naira(v.price)], v.status !== 'Cancelled' && ['Paid', naira(v.paid)], v.owes > 0 && ['Left to pay', naira(v.owes), 'all'], v.address && ['Address', v.address]),
+    v.map && link('Open the map', v.map, 'other'), v.open && p('Please come 10 minutes early, so you get your full time.', 'small'),
+    v.owes > 0 && v.bank && el('details', {}, el('summary', { textContent: 'Pay the rest by transfer' }), bankBox(v.bank, v.owes), p('Send your receipt on WhatsApp after you pay.', 'small')),
+    v.canChange && el('section', {}, h('h2', 'Need to change it?'), button('Move my visit', movePage, 'other'), cancelButton()),
+    v.open && !v.canChange && p('It is less than ' + v.changeHours + ' hours to your visit, so please message us if you need to change it.', 'small'),
+    ['Cancelled', 'No-show', 'Done'].includes(v.status) && link('Book another time', '../'), chat('Message the spa', 'Hello, about my visit on ' + shortDay(v.day) + '.'));
+}
+function health() {
+  const error = errorLine(), send = (btn, yes) => working(btn, error, 'Saving…', () => ask('healthCheck', [code, yes])).then(r => { if (r?.status) { v = r; draw(); note(yes ? 'Thank you. Your therapist will ask you in private before you start.' : 'Thank you. You are all set.'); } });
+  const yes = button('Yes, ask me first', () => send(yes, true), 'other'), no = button('No, none of these', () => send(no, false), 'other');
+  return el('section', { className: 'tell' }, h('h2', v.people.length > 1 ? 'Does any of this apply to any of you?' : 'Does any of this apply to you?'), el('ul', { className: 'points' }, ['Pregnant, or gave birth recently', 'High blood pressure, a heart problem or blood clots', 'An injury, or surgery in the last few months', 'A skin problem or an allergy', 'Fever, or feeling unwell'].map(t => el('li', { textContent: t }))),
+    p('If yes, ask your doctor before you come. We save only your Yes or No. The rest stays between you and your therapist.', 'small'), no, yes, error);
+}
+function cancelButton() { const error = errorLine(), b = button('Cancel my visit', async () => { if (!b.classList.contains('sure')) { b.classList.add('sure'); b.textContent = 'Tap again to cancel it'; return; } const r = await working(b, error, 'Cancelling…', () => ask('cancelVisit', [code])); if (r?.status) { v = r; draw(); } }, 'other risk'); return el('div', {}, b, error); }
+async function movePage() {
+  const back = () => button('Back', draw, 'other');
+  page(h('h1', 'Move your visit'), p('Finding free times…', 'lead'));
+  try {
+    const data = await ask('visitTimes', [code]), error = errorLine(); let picked = null;
+    const go = button('Pick a time', async () => { const r = await working(go, error, 'Saving…', () => ask('moveVisit', [code, picked.day, picked.minute, picked.wishes])); if (r?.status) { v = r; draw(); note('Your visit is moved.'); } else if (r?.refresh) setTimeout(movePage, 2500); });
+    const picker = timePicker(data, x => { picked = x; go.disabled = !x; go.textContent = x ? 'Move to ' + shortDay(x.day) + ', ' + sayTime(x.minute) : 'Pick a time'; }, v.people.length, v.people.map(q => q.wish));
+    page(h('h1', 'Move your visit'), p('Your deposit moves with it. You can move a visit twice.', 'lead'), picker, error, go, back());
+  } catch (e) { page(h('h1', 'Move your visit'), tell('bad', '', e.message), back(), chat('Message the spa', 'Hello, I would like to change my visit.')); }
+}
+async function start() {
+  code = (/^#\/([0-9a-f]{20})$/.exec(location.hash) || [])[1] || '';
+  if (!code) return page(h('h1', 'This link is not complete'), p('Open the full link the spa sent you.', 'lead'));
+  try { v = await ask('visit', [code]); draw(); } catch (e) { page(h('h1', 'We could not open your page'), tell('bad', '', e.message), button('Try again', start)); }
+}
+addEventListener('hashchange', start); start();
+</script>
+</body>
+</html>
