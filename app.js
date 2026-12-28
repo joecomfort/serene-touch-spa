@@ -1,4 +1,4 @@
-// Shared by the booking page and the visit page.
+// Shared by the booking page, the visit page and the Spa Manager.
 const LIVE_URL = 'https://script.google.com/macros/s/AKfycbyvf_C2PY56GRc3QQuPU6O7QpQbEHjpXf6iz6nWCpg8SA2vRzkoL0tG9Erig-UuLTF1/exec'; // The web app address from Apps Script. It ends in /exec
 const API_URL = location.hostname === 'localhost' ? '/api' : LIVE_URL;
 const $ = id => document.getElementById(id);
@@ -65,14 +65,14 @@ function canSeat(ids, wishes, staff) {
   return go(0, []);
 }
 /** People, therapist, day and time. data is {days, staff}. Calls onpick({day, minute, wishes}) or onpick(null).
-    most: how many people may come together. fixed: the wishes of a booking being moved, so the number stays. */
-function timePicker(data, onpick, most, fixed) {
+    most: how many people may come together. fixed: the wishes of a booking being moved, so the number stays. desk: words for staff. start: the day to open on. */
+function timePicker(data, onpick, most, fixed, desk, start = null) {
   const box = el('div'), wishBox = el('div'), rest = el('div');
-  let day = null, minute = null, wishes = fixed ? fixed.slice() : ['Any'];
-  const drawWishes = () => wishBox.replaceChildren(...wishes.map((w, i) => { const s = choose([['Any', 'Anyone who is free'], ...(data.staff.some(x => x.gender === 'Female') ? [['Female', 'A woman']] : []), ...(data.staff.some(x => x.gender === 'Male') ? [['Male', 'A man']] : []), ...data.staff.map(x => [x.id, x.name + ', ' + x.role])], w); if (!s.value) s.value = wishes[i] = 'Any'; s.onchange = () => { wishes[i] = s.value; draw(); }; return field(wishes.length > 1 ? 'Therapist for ' + (i ? (wishes.length > 2 ? 'guest ' + i : 'your guest') : 'you') : 'Therapist', s); }));
+  let day = start, minute = null, wishes = fixed ? fixed.slice() : ['Any'];
+  const drawWishes = () => wishBox.replaceChildren(...wishes.map((w, i) => { const s = choose([['Any', 'Anyone who is free'], ...(data.staff.some(x => x.gender === 'Female') ? [['Female', 'A woman']] : []), ...(data.staff.some(x => x.gender === 'Male') ? [['Male', 'A man']] : []), ...data.staff.map(x => [x.id, x.name + ', ' + x.role])], w); if (!s.value) s.value = wishes[i] = 'Any'; s.onchange = () => { wishes[i] = s.value; draw(); }; return field(wishes.length > 1 ? 'Therapist for ' + (i ? (wishes.length > 2 ? 'guest ' + i : desk ? 'the guest' : 'your guest') : desk ? 'the client' : 'you') : 'Therapist', s); }));
   const draw = () => {
     const free = t => t[2] >= wishes.length && canSeat(t[1], wishes, data.staff), days = data.days.map(d => [d[0], d[1].filter(free)]).filter(d => d[1].length);
-    if (!days.length) { day = minute = null; rest.replaceChildren(tell('warn', 'No free times for that choice', 'Try "Anyone who is free", or message us.')); return onpick(null); }
+    if (!days.length) { day = minute = null; rest.replaceChildren(tell('warn', 'No free times for that choice', 'Try "Anyone who is free"' + (desk ? '.' : ', or message us.'))); return onpick(null); }
     if (!days.some(d => d[0] === day)) { day = days[0][0]; minute = null; }
     const all = data.days.flatMap(d => d[1].map(t => t[0])), open = Math.min(...all), close = Math.max(...all) + 30, times = days.find(d => d[0] === day)[1];
     if (!times.some(t => t[0] === minute)) minute = null;
@@ -82,11 +82,11 @@ function timePicker(data, onpick, most, fixed) {
     const part = (name, from, to) => { const list = times.filter(t => t[0] >= from && t[0] < to); return list.length ? [p(name, 'part'), el('div', { className: 'times' }, list.map(t => el('button', { type: 'button', className: 'time', textContent: sayTime(t[0]), onclick: () => { minute = t[0]; rest.querySelectorAll('.time').forEach(b => b.setAttribute('aria-pressed', b.textContent === sayTime(minute))); onpick({ day, minute, wishes: wishes.slice() }); }, attrs: { 'aria-pressed': t[0] === minute } })))] : []; };
     const x = rest.querySelector('.days')?.scrollLeft || 0;
     rest.replaceChildren(strip, h('h3', longDay(day)), ...part('Morning', 0, 720), ...part('Afternoon', 720, 1020), ...part('Evening', 1020, 1440));
-    strip.scrollLeft = x;
+    strip.scrollLeft = x; if (day === start) setTimeout(() => { strip.scrollLeft = strip.querySelector('[aria-pressed=true]').offsetLeft - strip.offsetLeft - 18; });
     onpick(minute === null ? null : { day, minute, wishes: wishes.slice() });
   };
   if (!fixed && most > 1) {
-    const pick = el('div', { className: 'pick', attrs: { role: 'group', 'aria-label': 'How many people' } }, Array.from({ length: most }, (_, i) => el('button', { type: 'button', textContent: i ? i + 1 + ' together' : 'Just me', attrs: { 'aria-pressed': !i }, onclick: e => { pick.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === e.currentTarget)); wishes = Array.from({ length: i + 1 }, (_, k) => wishes[k] || 'Any'); drawWishes(); draw(); } })));
+    const pick = el('div', { className: 'pick', attrs: { role: 'group', 'aria-label': 'How many people' } }, Array.from({ length: most }, (_, i) => el('button', { type: 'button', textContent: i ? i + 1 + ' together' : desk ? '1 person' : 'Just me', attrs: { 'aria-pressed': !i }, onclick: e => { pick.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === e.currentTarget)); wishes = Array.from({ length: i + 1 }, (_, k) => wishes[k] || 'Any'); drawWishes(); draw(); } })));
     box.append(p('How many people?', 'part'), pick);
   }
   box.append(wishBox, rest); drawWishes(); draw();
