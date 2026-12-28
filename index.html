@@ -28,6 +28,8 @@
 .gift{border-top:1px solid var(--line);margin-top:20px}
 .gift form{padding-bottom:16px}.gift label{margin-top:0}
 .gift input{text-transform:uppercase}
+.plan{display:flex;justify-content:space-between;gap:14px;align-items:baseline;padding:12px 0}.plan strong,.plan span{display:block}.plan span{color:var(--soft);font-size:15px}.plan b{white-space:nowrap}
+.amounts{flex-wrap:wrap}.amounts button{flex:1 0 72px}
 </style>
 </head>
 <body>
@@ -49,7 +51,9 @@ function home() {
   const groups = [...new Set(site.treatments.map(t => t.category))];
   show(el('div', { className: 'hero' }, el('div', { className: 'wrap' }, rings(), h('h1', 'Book your quiet hour'), p('Come alone or bring someone. Every price is here, and you only see times that are really free.', 'lead'),
     el('ol', {}, ['Choose a treatment and a time. We hold it for ' + (site.holdMinutes === 60 ? 'one hour' : plural(site.holdMinutes, 'minute')) + '.', 'Transfer the deposit, or use a gift voucher. It comes off your bill.', 'Move or cancel free, up to ' + site.changeHours + ' hours before.'].map(t => el('li', { textContent: t }))))),
-  el('div', { className: 'wrap page' }, groups.map(g => el('section', {}, h('h2', g), el('ul', { className: 'rows' }, site.treatments.filter(t => t.category === g).map(t => el('li', {}, el('button', { type: 'button', className: 'treat', onclick: () => { location.hash = '#/treatment/' + t.id; } }, ripple(t.minutes), el('div', {}, el('strong', { textContent: t.name }), el('span', { textContent: t.minutes + ' minutes' + (t.people > 1 ? ', ' + together(t.people) : '') })), el('b', { textContent: naira(t.price) }))))))),
+  el('div', { className: 'wrap page' }, site.offers?.length ? el('div', { className: 'tell warn' }, el('strong', { textContent: 'Quiet hours, lower prices' }), site.offers.slice().sort((a, b) => a.day - b.day || a.from - b.from).map(o => p(Math.round(o.percent * 100) + '% off every treatment on ' + sayDay(o.day, { weekday: 'long', day: 'numeric', month: 'long' }) + ', ' + sayTime(o.from) + ' to ' + sayTime(o.to))), p('Pick a treatment, then that day.', 'small')) : null, groups.map(g => el('section', {}, h('h2', g), el('ul', { className: 'rows' }, site.treatments.filter(t => t.category === g).map(t => el('li', {}, el('button', { type: 'button', className: 'treat', onclick: () => { location.hash = '#/treatment/' + t.id; } }, ripple(t.minutes), el('div', {}, el('strong', { textContent: t.name }), el('span', { textContent: t.minutes + ' minutes' + (t.people > 1 ? ', ' + together(t.people) : '') })), el('b', { textContent: naira(t.price) }))))))),
+    el('section', {}, h('h2', 'Give someone a quiet hour'), p('Choose an amount and pay by transfer. We send you a gift voucher you can share on WhatsApp.', 'small'), link('Buy a gift voucher', '#/gift', 'other')),
+    site.plans?.length ? el('section', {}, h('h2', 'Come often and pay less'), el('ul', { className: 'rows' }, site.plans.map(x => el('li', { className: 'plan' }, el('div', {}, el('strong', { textContent: x.name }), el('span', { textContent: x.treatment + ', use within ' + x.days + ' days' + (x.saves ? '. You save ' + naira(x.saves) : '') })), el('b', { textContent: naira(x.price) + (x.member ? ' a month' : '') })))), chat('Hello, I would like to buy a package.')) : null,
     site.questions.length ? el('section', {}, h('h2', 'Questions people ask'), el('div', { className: 'rows' }, site.questions.map(q => el('details', {}, el('summary', { textContent: q.q }), p(q.a))))) : null, chat('Hello, I have a question.')));
 }
 
@@ -76,18 +80,19 @@ async function pickTime(t, area) {
 
 function detailsForm(t, x, area, back) {
   const old = remember.get('me') || {}, n = x.wishes.length, phone = el('input', { value: old.phone || '', type: 'tel', autocomplete: 'tel', required: true }), offers = tick('Send me quiet-hour offers and birthday treats on WhatsApp. I can stop them any time.'), error = errorLine(), go = el('button', { className: 'main', textContent: t.deposit ? 'Hold this time' : 'Book this time' }), bill = el('div');
-  const key = [...crypto.getRandomValues(new Uint8Array(12))].map(b => b.toString(16).padStart(2, '0')).join('');
+  const key = newKey();
   const people = x.wishes.map((wish, i) => {
     const name = el('input', { value: i ? '' : old.name || '', autocomplete: i ? 'off' : 'name', required: !i, maxLength: 60 });
     const extras = site.extras.map(e => { const k = tick(e.name); k.row.append(el('b', { textContent: '+ ' + naira(e.price) })); k.box.onchange = add; return { ...e, ...k }; });
     return { wish, name, extras, box: el('fieldset', { className: 'box' }, el('legend', { textContent: n > 1 ? (i ? (n > 2 ? 'Guest ' + i : 'Your guest') : 'You') : 'Your details' }), field(i ? 'Their name' : 'Your name', name, i ? 'You can leave this empty.' : ''), !i && field('WhatsApp number', phone), extras.length ? [p('Add something extra?', 'part'), extras.map(e => e.row)] : null) };
   });
+  const off = Math.round(t.price * (x.off || 0)), price = t.price - off, deposit = Math.min(t.deposit, price);
   const chosen = q => q.extras.filter(e => e.box.checked), more = () => people.flatMap(chosen).reduce((s, e) => s + e.price, 0);
-  function add() { bill.replaceChildren(sum([t.name + (n > 1 ? ' × ' + n : ''), naira(t.price * n)], more() > 0 && ['Extras', naira(more())], ['Total', naira(t.price * n + more()), 'all'], t.deposit > 0 && ['Deposit to pay now', naira(t.deposit * n)])); }
+  function add() { bill.replaceChildren(sum([t.name + (n > 1 ? ' × ' + n : ''), naira(t.price * n)], off > 0 && ['Quiet-hour price', '-' + naira(off * n)], more() > 0 && ['Extras', naira(more())], ['Total', naira(price * n + more()), 'all'], t.deposit > 0 && ['Deposit to pay now', naira(deposit * n)])); }
   const again = async () => { site = await ask('site', []); treatmentPage(t.id); };
   const form = el('form', { onsubmit: async e => {
     e.preventDefault();
-    const res = await working(go, error, 'Holding your time…', () => ask('placeBooking', [{ key, treatment: t.id, day: x.day, minute: x.minute, people: people.map(q => ({ name: q.name.value, wish: q.wish, extras: chosen(q).map(k => k.id) })), phone: phone.value, price: t.price * n + more(), deposit: t.deposit * n, offers: offers.box.checked }]));
+    const res = await working(go, error, 'Holding your time…', () => ask('placeBooking', [{ key, treatment: t.id, day: x.day, minute: x.minute, people: people.map(q => ({ name: q.name.value, wish: q.wish, extras: chosen(q).map(k => k.id) })), phone: phone.value, price: price * n + more(), deposit: deposit * n, offers: offers.box.checked }]));
     if (res?.id) { remember.set('me', { name: people[0].name.value, phone: phone.value }); remember.set('last', { id: res.id, phone: phone.value }); location.hash = '#/booking/' + res.id; }
     else if (res?.refresh && !form.querySelector('.again')) form.append(button('See the free times again', again, 'other again'));
   } }, people.map(q => q.box), bill, offers.row, p('We offer professional spa treatments only, and we may end a visit if someone is disrespectful. Please do not write medical details here. Your visit page has a private question for that.', 'small'), error, go, button('Choose another time', () => { area.replaceChildren(back); area.scrollIntoView(); }, 'other'));
@@ -98,11 +103,11 @@ function detailsForm(t, x, area, back) {
 
 function findPage(id = '') {
   const last = remember.get('last') || {}, no = el('input', { value: id || last.id || '', required: true, autocapitalize: 'characters', placeholder: 'AP-261227-123456' }), phone = el('input', { value: last.phone || '', type: 'tel', autocomplete: 'tel', required: true }), error = errorLine(), go = el('button', { className: 'main', textContent: 'Open my booking' });
-  page(h('h1', 'My booking'), el('form', { onsubmit: async e => { e.preventDefault(); const b = await working(go, error, 'Opening…', () => ask('getBooking', [no.value, phone.value])); if (b?.id) { remember.set('last', { id: b.id, phone: phone.value }); bookingPage(b, phone.value); history.replaceState(null, '', '#/booking/' + b.id); } } }, field('Booking number', no), field('WhatsApp number', phone), error, go));
+  page(h('h1', 'My booking'), el('form', { onsubmit: async e => { e.preventDefault(); if (/^\s*GV-/i.test(no.value)) { const g = await working(go, error, 'Opening…', () => ask('getGift', [no.value, phone.value])); if (g?.id) { remember.set('gift', { id: g.id, phone: phone.value }); location.hash = '#/order/' + g.id; } return; } const b = await working(go, error, 'Opening…', () => ask('getBooking', [no.value, phone.value])); if (b?.id) { remember.set('last', { id: b.id, phone: phone.value }); bookingPage(b, phone.value); history.replaceState(null, '', '#/booking/' + b.id); } } }, field('Booking or voucher order number', no), field('WhatsApp number', phone), error, go));
 }
 
 function bookingPage(b, phone) {
-  const facts = sum(['Treatment', b.treatment + (b.people.length > 1 ? ' × ' + b.people.length : '')], ...b.people.map(q => [b.people.length > 1 ? q.name : 'Therapist', (b.people.length > 1 ? 'with ' : '') + q.staff + (q.extras ? ', plus ' + q.extras : '')]), ['When', shortDay(b.day) + ', ' + sayTime(b.minute)], ['Total', naira(b.price)], b.paid > 0 && ['Paid', naira(b.paid)], b.paid > 0 && ['Left to pay', naira(Math.max(0, b.price - b.paid))], ['Booking number', b.id]);
+  const facts = sum(['Treatment', b.treatment + (b.people.length > 1 ? ' × ' + b.people.length : '')], ...b.people.map(q => [b.people.length > 1 ? q.name : 'Therapist', (b.people.length > 1 ? 'with ' : '') + q.staff + (q.extras ? ', plus ' + q.extras : '')]), ['When', shortDay(b.day) + ', ' + sayTime(b.minute)], b.offer > 0 && ['Quiet-hour price', '-' + naira(b.offer) + ' taken off'], ['Total', naira(b.price)], b.paid > 0 && ['Paid', naira(b.paid)], b.paid > 0 && ['Left to pay', naira(Math.max(0, b.price - b.paid))], ['Booking number', b.id]);
   if (['Booked', 'Arrived', 'Done'].includes(b.status)) return page(h('h1', 'You are booked, ' + b.name), p(longDay(b.day) + ' at ' + sayTime(b.minute), 'lead'), facts, b.code && link('Open my visit page', 'visit/#/' + b.code), p('Your visit page has directions and lets you change the time.', 'small'));
   if (b.status !== 'Hold') return page(h('h1', b.status === 'Cancelled' ? 'This booking was cancelled' : b.status === 'No-show' ? 'We missed you' : 'This hold has ended'), b.status === 'Expired' && p('If you already paid, tap the button below. We will keep your time if it is still free.', 'lead'), facts, b.status === 'Expired' && !b.claimed && claim(b, phone), link('Choose another time', '#/', 'other'), chat('Hello, about my booking ' + b.id));
   const left = el('strong'), tickTock = () => { const s = Math.max(0, Math.round((b.until - Date.now()) / 1000)); left.textContent = b.claimed ? 'We are checking our bank' : s > 3600 ? 'Held until ' + clock(b.until) : 'Held for ' + Math.floor(s / 60) + ' min ' + String(s % 60).padStart(2, '0') + ' s'; if (!s) open(b.id, phone); };
@@ -122,6 +127,26 @@ function gift(b, phone) {
   const code = el('input', { required: true, autocapitalize: 'characters', autocomplete: 'off', placeholder: 'SERENE-XXXX-XXXX', maxLength: 24 }), error = errorLine(), go = el('button', { className: 'other', textContent: 'Pay with this voucher' });
   return el('details', { className: 'gift' }, el('summary', { textContent: 'I have a gift voucher' }), el('form', { onsubmit: async e => { e.preventDefault(); const r = await working(go, error, 'Checking the voucher…', () => ask('useVoucher', [b.id, phone, code.value])); if (r?.id) { bookingPage(r, phone); note('Voucher accepted. Your visit is booked.'); } } }, field('Voucher code', code), p('It pays as much of your bill as it can. Anything left stays on the voucher.', 'small'), error, go));
 }
+// ---- buying a gift voucher
+function giftPage() {
+  const old = remember.get('me') || {}, amount = el('input', { inputMode: 'numeric', required: true, value: '50,000', autocomplete: 'off' }), to = el('input', { maxLength: 40, autocomplete: 'off' }), words = el('textarea', { maxLength: 140, rows: 2 }), name = el('input', { value: old.name || '', required: true, maxLength: 60, autocomplete: 'name' }), phone = el('input', { value: old.phone || '', type: 'tel', required: true, autocomplete: 'tel' }), error = errorLine(), go = el('button', { className: 'main', textContent: 'Continue to payment' }), key = newKey(), sums = [20000, 30000, 50000, 100000];
+  const value = () => Number(amount.value.replace(/\D/g, '')), mark = () => pick.querySelectorAll('button').forEach((b, i) => b.setAttribute('aria-pressed', sums[i] === value()));
+  const pick = el('div', { className: 'pick amounts', attrs: { role: 'group', 'aria-label': 'Amount' } }, sums.map(n => button(naira(n), () => { amount.value = n.toLocaleString('en-NG'); mark(); }, ''))); amount.oninput = mark; mark();
+  page(link('All treatments', '#/', 'plain'), h('h1', 'Give a quiet hour'), p('They choose the treatment and the day. Anything they do not spend stays on the voucher for ' + site.voucherDays + ' days.', 'lead'),
+    el('form', { onsubmit: async e => { e.preventDefault(); const r = await working(go, error, 'Saving…', () => ask('orderVoucher', [{ key, value: value(), to: to.value, words: words.value, name: name.value, phone: phone.value }])); if (r?.id) { remember.set('me', { name: name.value, phone: phone.value }); remember.set('gift', { id: r.id, phone: phone.value }); location.hash = '#/order/' + r.id; } } },
+      p('How much?', 'part'), pick, field('Or type an amount (₦)', amount), field('Who is it for?', to, 'Their name shows on the voucher.'), field('Your message to them', words), field('Your name', name), field('Your WhatsApp number', phone, 'We send the voucher to you, so you can surprise them.'), error, go));
+}
+function orderPage(g, phone) {
+  const facts = sum(['Voucher', naira(g.value)], g.to && ['For', g.to], ['Use before', sayDay(g.expires, { day: 'numeric', month: 'long', year: 'numeric' })], ['Order number', g.id]), again = button('Check again', () => openGift(g.id, phone), 'other');
+  if (g.status === 'Ready') { const url = new URL('voucher/#/' + g.code, location.href.split('#')[0]).href; return page(h('h1', 'Your voucher is ready, ' + g.name), p('Send it to ' + (g.to || 'the lucky person') + '. Whoever has this link can spend it, so share it only with them.', 'lead'), link('Send it on WhatsApp', wa('', (g.to ? g.to + ', a' : 'A') + ' gift for you: ' + naira(g.value) + ' to spend at ' + site.name + '. ' + url)), link('See the voucher', 'voucher/#/' + g.code, 'other'), facts); }
+  if (g.status === 'Cancelled') return page(h('h1', 'This order was closed'), p('If you already paid, message us and we will sort it out.', 'lead'), facts, link('Buy a voucher', '#/gift', 'other'), chat('Hello, about my voucher order ' + g.id));
+  const error = errorLine(), file = el('input', { type: 'file', accept: 'image/*' }), checking = g.status === 'Checking';
+  file.onchange = async () => { if (!file.files[0]) return; error.textContent = 'Sending…'; try { orderPage(await ask('claimGift', [g.id, phone, await shrink(file.files[0])]), phone); note('Receipt sent.'); } catch (e) { error.textContent = e.message; } };
+  const paid = button('I have paid', async () => { const r = await working(paid, error, 'Telling the spa…', () => ask('claimGift', [g.id, phone])); if (r?.id) orderPage(r, phone); });
+  page(h('h1', checking ? 'Thank you, ' + g.name : 'Pay for your voucher'), checking ? tell('good', 'We are checking our bank', 'Your voucher link comes to you on WhatsApp once we see the money. It also shows on this page.') : g.status === 'Not found' && tell('bad', 'We could not find your transfer', 'Check with your bank. If it has gone through now, tap "I have paid" again.'),
+    !checking && bankBox(g.bank, g.value), !checking && p('Put ' + g.id + ' in the transfer note if you can.', 'small'), !checking && paid, el('label', { className: 'other file' }, 'Send your receipt (optional)', file), error, facts, checking && again, chat('Hello, about my voucher order ' + g.id));
+}
+async function openGift(id, phone) { const mine = ++seq; try { const g = await ask('getGift', [id, phone]); if (mine === seq) orderPage(g, phone); } catch (e) { if (mine === seq) { findPage(id); note(e.message); } } }
 async function open(id, phone) { const mine = ++seq; try { const b = await ask('getBooking', [id, phone]); if (mine === seq) bookingPage(b, phone); } catch (e) { if (mine === seq) { findPage(id); note(e.message); } } }
 
 async function route() {
@@ -130,6 +155,8 @@ async function route() {
   const m = /^#\/(\w+)(?:\/([\w-]+))?/.exec(location.hash) || [], last = remember.get('last'); seq++;
   if (m[1] === 'treatment') treatmentPage(m[2]);
   else if (m[1] === 'booking') { if (last?.id === m[2]) { page(p('Opening your booking…')); open(m[2], last.phone); } else findPage(m[2]); }
+  else if (m[1] === 'gift') giftPage();
+  else if (m[1] === 'order') { const g = remember.get('gift'); if (g?.id === m[2]) { page(p('Opening your order…')); openGift(m[2], g.phone); } else findPage(m[2]); }
   else if (m[1] === 'find') findPage();
   else home();
 }

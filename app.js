@@ -68,6 +68,7 @@ function canSeat(ids, wishes, staff) {
     most: how many people may come together. fixed: the wishes of a booking being moved, so the number stays. desk: words for staff. start: the day to open on. */
 function timePicker(data, onpick, most, fixed, desk, start = null) {
   const box = el('div'), wishBox = el('div'), rest = el('div');
+  const deal = (d, m) => (data.offers || []).find(o => o.day === d && o.from <= m && m < o.to)?.percent || 0;
   let day = start, minute = null, wishes = fixed ? fixed.slice() : ['Any'];
   const drawWishes = () => wishBox.replaceChildren(...wishes.map((w, i) => { const s = choose([['Any', 'Anyone who is free'], ...(data.staff.some(x => x.gender === 'Female') ? [['Female', 'A woman']] : []), ...(data.staff.some(x => x.gender === 'Male') ? [['Male', 'A man']] : []), ...data.staff.map(x => [x.id, x.name + ', ' + x.role])], w); if (!s.value) s.value = wishes[i] = 'Any'; s.onchange = () => { wishes[i] = s.value; draw(); }; return field(wishes.length > 1 ? 'Therapist for ' + (i ? (wishes.length > 2 ? 'guest ' + i : desk ? 'the guest' : 'your guest') : desk ? 'the client' : 'you') : 'Therapist', s); }));
   const draw = () => {
@@ -78,12 +79,12 @@ function timePicker(data, onpick, most, fixed, desk, start = null) {
     if (!times.some(t => t[0] === minute)) minute = null;
     const strip = el('div', { className: 'days', attrs: { role: 'group', 'aria-label': 'Day' } }, days.map(d => { const on = new Set(d[1].map(t => t[0]));
       return el('button', { type: 'button', className: 'day', onclick: () => { day = d[0]; minute = null; draw(); rest.querySelector('.day[aria-pressed=true]').focus({ preventScroll: true }); }, attrs: { 'aria-pressed': d[0] === day, 'aria-label': longDay(d[0]) + ', ' + plural(d[1].length, 'free time') } },
-        el('span', { textContent: sayDay(d[0], { weekday: 'short' }) }), el('b', { textContent: sayDay(d[0], { day: 'numeric' }) }), el('span', { textContent: sayDay(d[0], { month: 'short' }) }), el('i', {}, Array.from({ length: (close - open) / 30 }, (_, i) => el('u', { className: on.has(open + i * 30) ? 'on' : '' })))); }));
-    const part = (name, from, to) => { const list = times.filter(t => t[0] >= from && t[0] < to); return list.length ? [p(name, 'part'), el('div', { className: 'times' }, list.map(t => el('button', { type: 'button', className: 'time', textContent: sayTime(t[0]), onclick: () => { minute = t[0]; rest.querySelectorAll('.time').forEach(b => b.setAttribute('aria-pressed', b.textContent === sayTime(minute))); onpick({ day, minute, wishes: wishes.slice() }); }, attrs: { 'aria-pressed': t[0] === minute } })))] : []; };
+        el('span', { textContent: sayDay(d[0], { weekday: 'short' }) }), el('b', { textContent: sayDay(d[0], { day: 'numeric' }) }), el('span', { textContent: (data.offers || []).some(o => o.day === d[0]) ? 'Offer' : sayDay(d[0], { month: 'short' }) }), el('i', {}, Array.from({ length: (close - open) / 30 }, (_, i) => el('u', { className: on.has(open + i * 30) ? 'on' : '' })))); }));
+    const part = (name, from, to) => { const list = times.filter(t => t[0] >= from && t[0] < to); return list.length ? [p(name, 'part'), el('div', { className: 'times' }, list.map(t => el('button', { type: 'button', className: 'time', value: t[0], onclick: () => { minute = t[0]; rest.querySelectorAll('.time').forEach(b => b.setAttribute('aria-pressed', Number(b.value) === minute)); onpick({ day, minute, off: deal(day, minute), wishes: wishes.slice() }); }, attrs: { 'aria-pressed': t[0] === minute } }, sayTime(t[0]), deal(day, t[0]) > 0 && el('small', { textContent: Math.round(deal(day, t[0]) * 100) + '% off' }))))] : []; };
     const x = rest.querySelector('.days')?.scrollLeft || 0;
     rest.replaceChildren(strip, h('h3', longDay(day)), ...part('Morning', 0, 720), ...part('Afternoon', 720, 1020), ...part('Evening', 1020, 1440));
     strip.scrollLeft = x; if (day === start) setTimeout(() => { strip.scrollLeft = strip.querySelector('[aria-pressed=true]').offsetLeft - strip.offsetLeft - 18; });
-    onpick(minute === null ? null : { day, minute, wishes: wishes.slice() });
+    onpick(minute === null ? null : { day, minute, off: deal(day, minute), wishes: wishes.slice() });
   };
   if (!fixed && most > 1) {
     const pick = el('div', { className: 'pick', attrs: { role: 'group', 'aria-label': 'How many people' } }, Array.from({ length: most }, (_, i) => el('button', { type: 'button', textContent: i ? i + 1 + ' together' : desk ? '1 person' : 'Just me', attrs: { 'aria-pressed': !i }, onclick: e => { pick.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === e.currentTarget)); wishes = Array.from({ length: i + 1 }, (_, k) => wishes[k] || 'Any'); drawWishes(); draw(); } })));
@@ -93,3 +94,7 @@ function timePicker(data, onpick, most, fixed, desk, start = null) {
   return box;
 }
 const bankBox = (bank, amount) => bank ? el('div', {}, sum(['Bank', bank.bank], ['Account number', bank.number], ['Account name', bank.name], ['Amount', naira(amount), 'all']), button('Copy account number', async e => { const b = e.currentTarget; try { await navigator.clipboard.writeText(bank.number); b.textContent = 'Copied'; } catch (x) { b.textContent = bank.number; } }, 'other')) : tell('warn', 'Message us for the bank details', 'They are not on this page yet.');
+
+/** Copies words, or shows them when the browser says no. */
+async function copy(text, said) { try { await navigator.clipboard.writeText(text); note(said); } catch (e) { note(text); } }
+const newKey = () => [...crypto.getRandomValues(new Uint8Array(12))].map(b => b.toString(16).padStart(2, '0')).join('');
