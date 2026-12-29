@@ -18,6 +18,13 @@ const field = (label, input, hint) => el('label', {}, label, hint && el('span', 
 const tick = (text, checked = false, extra = {}) => { const box = el('input', { type: 'checkbox', checked, ...extra }); return { box, row: el('label', { className: 'tick' }, box, el('span', { textContent: text })) }; };
 const sum = (...rows) => el('dl', { className: 'sum' }, rows.filter(Boolean).map(([k, v, c]) => el('div', { className: c || '' }, el('dt', { textContent: k }), el('dd', { textContent: v }))));
 const choose = (options, value) => { const s = el('select'); s.append(...options.map(o => Array.isArray(o) ? new Option(o[1], o[0]) : new Option(o, o))); if (value !== undefined) s.value = value; return s; };
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+/** Day and month only. get() gives {day, month}, zeros when left empty. */
+function birthdayBox(day = 0, month = 0, label = 'Your birthday') {
+  const d = choose([['0', 'Day'], ...Array.from({ length: 31 }, (_, i) => [String(i + 1), String(i + 1)])], String(day)), m = choose([['0', 'Month'], ...MONTHS.map((x, i) => [String(i + 1), x])], String(month));
+  d.className = m.className = 'field'; d.setAttribute('aria-label', 'Day'); m.setAttribute('aria-label', 'Month');
+  return { row: el('fieldset', { className: 'birthday' }, el('legend', { textContent: label }), el('div', {}, d, m)), get: () => { const b = { day: Number(d.value), month: Number(m.value) }; if (!b.day !== !b.month) throw new Error('Choose both the day and the month of the birthday, or leave both empty.'); return b; } };
+}
 const sayDay = (day, o) => new Date(day * 864e5).toLocaleDateString('en-GB', { timeZone: 'UTC', ...o });
 const longDay = day => sayDay(day, { weekday: 'long', day: 'numeric', month: 'long' });
 const shortDay = day => sayDay(day, { weekday: 'short', day: 'numeric', month: 'short' });
@@ -66,10 +73,10 @@ function canSeat(ids, wishes, staff) {
 }
 /** People, therapist, day and time. data is {days, staff}. Calls onpick({day, minute, wishes}) or onpick(null).
     most: how many people may come together. fixed: the wishes of a booking being moved, so the number stays. desk: words for staff. start: the day to open on. */
-function timePicker(data, onpick, most, fixed, desk, start = null) {
+function timePicker(data, onpick, most, fixed, desk, start = null, first = 'Any') {
   const box = el('div'), wishBox = el('div'), rest = el('div');
   const deal = (d, m) => (data.offers || []).find(o => o.day === d && o.from <= m && m < o.to)?.percent || 0;
-  let day = start, minute = null, wishes = fixed ? fixed.slice() : ['Any'];
+  let day = start, minute = null, wishes = fixed ? fixed.slice() : [first];
   const drawWishes = () => wishBox.replaceChildren(...wishes.map((w, i) => { const s = choose([['Any', 'Anyone who is free'], ...(data.staff.some(x => x.gender === 'Female') ? [['Female', 'A woman']] : []), ...(data.staff.some(x => x.gender === 'Male') ? [['Male', 'A man']] : []), ...data.staff.map(x => [x.id, x.name + ', ' + x.role])], w); if (!s.value) s.value = wishes[i] = 'Any'; s.onchange = () => { wishes[i] = s.value; draw(); }; return field(wishes.length > 1 ? 'Therapist for ' + (i ? (wishes.length > 2 ? 'guest ' + i : desk ? 'the guest' : 'your guest') : desk ? 'the client' : 'you') : 'Therapist', s); }));
   const draw = () => {
     const free = t => t[2] >= wishes.length && canSeat(t[1], wishes, data.staff), days = data.days.map(d => [d[0], d[1].filter(free)]).filter(d => d[1].length);

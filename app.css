@@ -48,6 +48,7 @@ details{border-bottom:1px solid var(--line)}summary{min-height:50px;display:flex
 .box{border:1.5px solid var(--line);border-radius:14px;padding:4px 16px 16px;margin-top:14px}
 .box legend{font:400 19px/1.2 var(--head);padding:0 6px;margin-left:-6px}
 fieldset{margin:0;min-width:0}
+.birthday{border:0;padding:0;margin-top:16px}.birthday+.small{margin-top:14px}.birthday legend{font-weight:600;padding:0}.birthday div{display:grid;grid-template-columns:1fr 1.6fr;gap:10px}
 
 /* ripples: one ring for each half hour */
 .ripple{flex:none;width:46px;height:46px;fill:none;stroke:var(--deep);stroke-width:2}
