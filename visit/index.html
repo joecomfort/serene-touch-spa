@@ -32,6 +32,7 @@ function draw() {
     sum(['Treatment', v.treatment + (many ? ' × ' + v.people.length : '')], ...v.people.map(q => [many ? q.name : 'Therapist', (many ? 'with ' : '') + q.staff + (q.extras ? ', plus ' + q.extras : '')]), ['Time needed', v.minutes + ' minutes'], v.quietPrice && ['Price', 'Quiet-hour price'], v.status !== 'Cancelled' && ['Total', naira(v.price)], v.status !== 'Cancelled' && ['Paid', naira(v.paid)], v.owes > 0 && ['Left to pay', naira(v.owes), 'all'], v.address && ['Address', v.address]),
     v.map && link('Open the map', v.map, 'other'), v.open && p('Please come 10 minutes early, so you get your full time.', 'small'),
     v.owes > 0 && v.bank && el('details', {}, el('summary', { textContent: 'Pay the rest by transfer' }), bankBox(v.bank, v.owes), p('Send your receipt on WhatsApp after you pay.', 'small')),
+    v.askBirthday && v.healthDone && !v.canRate && birthday(),
     v.canChange && el('section', {}, h('h2', 'Need to change it?'), button('Move my visit', movePage, 'other'), cancelButton()),
     v.open && !v.canChange && p('It is less than ' + v.changeHours + ' hours to your visit, so please message us if you need to change it.', 'small'),
     ['Cancelled', 'No-show', 'Done'].includes(v.status) && link('Book another time', '../'), chat('Message the spa', 'Hello, about my visit on ' + shortDay(v.day) + '.'));
@@ -41,6 +42,10 @@ function health() {
   const yes = button('Yes, ask me first', () => send(yes, true), 'other'), no = button('No, none of these', () => send(no, false), 'other');
   return el('section', { className: 'tell' }, h('h2', v.people.length > 1 ? 'Does any of this apply to any of you?' : 'Does any of this apply to you?'), el('ul', { className: 'points' }, ['Pregnant, or gave birth recently', 'High blood pressure, a heart problem or blood clots', 'An injury, or surgery in the last few months', 'A skin problem or an allergy', 'Fever, or feeling unwell'].map(t => el('li', { textContent: t }))),
     p('If yes, ask your doctor before you come. We save only your Yes or No. The rest stays between you and your therapist.', 'small'), no, yes, error);
+}
+function birthday() {
+  const error = errorLine(), b = birthdayBox(), go = button('Save my birthday', async () => { const r = await working(go, error, 'Saving…', () => { const x = b.get(); if (!x.day) throw new Error('Choose the day and the month.'); return ask('giveBirthday', [code, x]); }); if (r?.status) { v = r; draw(); note('Thank you. We will remember your birthday.'); } }, 'other');
+  return el('section', { className: 'tell' }, h('h2', 'When is your birthday?'), p('Tell us and we will send you a birthday treat, and quiet-hour offers, on WhatsApp. You can stop them any time. We do not need the year.'), b.row, error, go);
 }
 function rate() {
   const error = errorLine(), marks = v.people.map(() => ({ stars: 0, again: false })), words = el('textarea', { maxLength: 300, rows: 3 }), go = button('Send', async () => { if (marks.some(m => !m.stars)) { error.textContent = 'Tap the stars' + (marks.length > 1 ? ' for everyone' : '') + ' first.'; return; } const r = await working(go, error, 'Sending…', () => ask('rateVisit', [code, marks, words.value])); if (r?.status) { v = r; draw(); } else if (r?.refresh) start(); });
