@@ -234,10 +234,11 @@ async function moveSheet(v) {
 /** Known client or a new one. Returns {box, get()} */
 function whoBox(id) {
   const c = id && client(id);
-  if (c) return { box: tell('', c.name, c.phone ? '+' + c.phone : ''), get: () => ({ client: id }) };
+  const born = birthdayBox(0, 0, 'Birthday'), yes = tick('They agreed to offers and birthday messages'), about = el('details', { open: !c }, el('summary', { textContent: 'Birthday and offers (optional)' }), born.row, yes.row, p('Birthday messages go only to clients who agreed.', 'small')), extra = () => ({ birthday: born.get(), offers: yes.box.checked });
+  if (c) { yes.box.checked = c.offers; return { box: el('div', {}, tell('', c.name, [c.phone && '+' + c.phone, c.wanted === 'Female' && 'Wants a woman', c.wanted === 'Male' && 'Wants a man'].filter(Boolean).join('. ')), !c.birthDay && about), get: () => ({ client: id, ...(c.birthDay ? {} : extra()) }) }; }
   const name = el('input', { required: true, maxLength: 60, autocomplete: 'off', attrs: { list: 'known' } }), phone = el('input', { type: 'tel', required: true, autocomplete: 'off' }), list = el('datalist', { id: 'known' }, D.clients.map(x => el('option', { value: x.name })));
   name.onchange = () => { const x = D.clients.filter(y => y.name === name.value); if (x.length === 1 && x[0].phone) phone.value = '+' + x[0].phone; };
-  return { box: el('div', {}, field('Client name', name), field('WhatsApp number', phone), list), get: () => { if (name.value.trim().length < 2) throw new Error('Enter the client\'s name.'); if (phone.value.replace(/\D/g, '').length < 10) throw new Error('Enter their phone number.'); const x = D.clients.find(y => y.name === name.value && '+' + y.phone === phone.value); return x ? { client: x.id } : { name: name.value, phone: phone.value }; } };
+  return { box: el('div', {}, field('Client name', name), field('WhatsApp number', phone), list, about), get: () => { if (name.value.trim().length < 2) throw new Error('Enter the client\'s name.'); if (phone.value.replace(/\D/g, '').length < 10) throw new Error('Enter their phone number.'); const x = D.clients.find(y => y.name === name.value && '+' + y.phone === phone.value); return { ...(x ? { client: x.id } : { name: name.value, phone: phone.value }), ...extra() }; } };
 }
 function bookSheet({ id, pack }) {
   const w = whoBox(id), list = D.treatments.filter(t => t.people > 0), t = choose([['', 'Choose a treatment'], ...list.map(x => [x.id, x.name + ', ' + naira(x.price)])]), from = choose(['WhatsApp', 'Phone', 'Walk-in', 'Instagram', 'Referral']), area = el('div'); let seq = 0;
@@ -257,7 +258,7 @@ function bookSheet({ id, pack }) {
       z.wishes.forEach((_, i) => { if (!guests[i]) guests[i] = { name: el('input', { maxLength: 60, autocomplete: 'off' }), extras: D.extras.map(e => { const k = tick(e.name); k.row.append(el('b', { textContent: '+ ' + naira(e.price) })); k.box.onchange = show; return { ...e, ...k }; }) }; });
       details.append(...z.wishes.map((_, i) => el('details', { open: i > 0 }, el('summary', { textContent: z.wishes.length > 1 ? (i ? 'Guest ' + (z.wishes.length > 2 ? i : '') : 'Extras for the client') : 'Extras' }), i > 0 && field('Their name', guests[i].name, 'You can leave this empty.'), guests[i].extras.map(e => e.row))), field('They came from', from), ...(x.deposit > 0 && !pack ? [hold.row] : []), price); show();
     };
-    area.replaceChildren(timePicker(data, pick, pack ? 1 : x.people, null, true), details, error, go);
+    area.replaceChildren(timePicker(data, pick, pack ? 1 : x.people, null, true, null, id && client(id).wanted || 'Any'), details, error, go);
   };
   if (pack) { t.value = pack.treat; if (!t.value) return sheet('Book a visit', tell('warn', 'This treatment is paused', 'Switch it on under More first.')); t.disabled = true; t.onchange(); }
   sheet('Book a visit', w.box, pack && tell('good', pack.name, plural(pack.left - pack.booked, 'session') + ' free to use, until ' + shortDay(pack.until) + '.'), field('Treatment', t), area);
@@ -411,7 +412,7 @@ function clientsPage() {
 }
 async function clientSheet(id, done) {
   const c = client(id), more = el('div', {}, p('Loading their history…', 'none'));
-  sheet(c.name, done && tell('good', '', done.text), sum(['Phone', c.phone ? '+' + c.phone : 'None'], ['Health', HEALTH[c.health] || HEALTH.NONE], ['Wants offers', c.offers ? 'Yes' : 'No'], c.notes && ['Notes', c.notes]),
+  sheet(c.name, done && tell('good', '', done.text), sum(['Phone', c.phone ? '+' + c.phone : 'None'], ['Health', HEALTH[c.health] || HEALTH.NONE], ['Wants offers', c.offers ? 'Yes' : 'No'], ['Birthday', c.birthDay && c.birthMonth ? c.birthDay + ' ' + MONTHS[c.birthMonth - 1] : 'Not known'], c.wanted !== 'Any' && ['Therapist wanted', c.wanted === 'Female' ? 'A woman' : 'A man'], c.heard && ['Heard about us', c.heard], c.notes && ['Notes', c.notes]),
     el('div', { className: 'pair' }, button('Book a visit', () => bookSheet({ id })), button('Edit', () => editClient(c), 'other')), c.phone && el('div', { className: 'pair' }, link('WhatsApp', wa(c.phone), 'other'), callButton(c)), more);
   try {
     const r = await ask('client', [{ id }], pin);
@@ -421,8 +422,8 @@ async function clientSheet(id, done) {
 }
 function callSheet(c) { const about = choose([['Other', 'Something else'], ['Come Back', 'Coming back'], 'Package', 'Voucher', ['Balance', 'Money they owe'], 'Offer', 'Birthday']), how = choose(['Call', 'WhatsApp']), what = el('input', { required: true, maxLength: 120 }); form('Contact with ' + c.name, [field('How', how), field('About', about), field('What did they say?', what, 'Nothing about their health')], 'Save', 'contacted', () => ({ client: c.id, about: about.value, how: how.value, result: what.value }), d => clientSheet(c.id, d)); }
 function editClient(c) {
-  const name = el('input', { value: c.name, required: true, maxLength: 60 }), phone = el('input', { type: 'tel', value: c.phone ? '+' + c.phone : '', required: true }), o = tick('Send them offers', c.offers), notes = el('textarea', { value: c.notes, maxLength: 300 });
-  form('Edit client', [field('Name', name), field('WhatsApp number', phone), o.row, field('Notes', notes, 'Nothing about their health. The whole front desk can read this.')], 'Save', 'saveClient', () => ({ id: c.id, name: name.value, phone: phone.value, offers: o.box.checked, notes: notes.value }), d => clientSheet(c.id, d));
+  const name = el('input', { value: c.name, required: true, maxLength: 60 }), phone = el('input', { type: 'tel', value: c.phone ? '+' + c.phone : '', required: true }), o = tick('Send them offers', c.offers), notes = el('textarea', { value: c.notes, maxLength: 300 }), born = birthdayBox(c.birthDay, c.birthMonth, 'Birthday'), wanted = choose([['Any', 'Anyone'], ['Female', 'A woman'], ['Male', 'A man']], c.wanted), heard = choose([['', 'Not known'], ...new Set([c.heard, 'Instagram', 'TikTok', 'Facebook', 'Google', 'WhatsApp', 'Website', 'Referral', 'Walk-in', 'Phone'].filter(Boolean))].map(x => Array.isArray(x) ? x : [x, x]), c.heard);
+  form('Edit client', [field('Name', name), field('WhatsApp number', phone), born.row, o.row, p('Birthday messages and offers go only to clients who agreed.', 'small'), field('Therapist they want', wanted), field('How they heard about us', heard), field('Notes', notes, 'Nothing about their health. The whole front desk can read this.')], 'Save', 'saveClient', () => ({ id: c.id, name: name.value, phone: phone.value, offers: o.box.checked, notes: notes.value, birthday: born.get(), wanted: wanted.value, heard: heard.value }), d => clientSheet(c.id, d));
 }
 
 // ---- more
